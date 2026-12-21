@@ -4,4 +4,11 @@ What changed in each version of `@sharadox/reminder-web-library`, newest first.
 
 ## 0.1.0
 
-Started from the Sharadox library template: the scaffold, its license and the branch flow.
+- The reminder tables (`reminder`, `reminder_sent`, `reminder_canceled`) as forward-only migrations for any schema,
+  built with database-web-library's helpers.
+- `planReminder`, `cancelReminders`, `readReminders` and `sendDueReminders`: planned when their cause happens, checked
+  again just before sending, sent exactly once with an injected sender, and canceled when their subject changes.
+- Quiet hours and quiet weekdays in the company's time zone (`isQuietTime`, `nextAllowedTime`), with the clock changes
+  handled (`zonedTime`, `zonedParts`).
+- The scheduled route (`createReminderSendRoute`), the API operations `reminder-list` and `reminder-cancel`
+  (`createReminderOperations`), and `createTestReminderDatabase` for tests.
