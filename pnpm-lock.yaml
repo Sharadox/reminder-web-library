@@ -11,6 +11,9 @@ importers:
       '@sharadox/database-web-library':
         specifier: 0.6.0-development.50
         version: 0.6.0-development.50(@electric-sql/pglite@0.5.17)(eslint@9.39.5)
+      '@sharadox/time-web-library':
+        specifier: 0.4.0-development.62
+        version: 0.4.0-development.62(react@19.3.1)
       '@sharadox/web-library':
         specifier: ^0.11.1
         version: 0.11.1
@@ -554,6 +557,12 @@ packages:
   '@sharadox/prettier-configuration-web-library@0.1.2':
     resolution: {integrity: sha512-SFqfnfMqr2KoK5w/KAwYOS4NQGkOYPLzLhY/O/pVNLpzGPC24C/djE/v/0Agh91HGaLQO591DV1QHvwJw07N3w==}
     engines: {node: '>=26'}
+
+  '@sharadox/time-web-library@0.4.0-development.62':
+    resolution: {integrity: sha512-9tPdB64B+/hmy6wY9DoaW66fQ1XgluRRbd3NlxSnWybXq7yxHOZhBr5XGe6Q1TPJp0OVBvp91UhcBcrzR24Yzw==}
+    engines: {node: '>=26'}
+    peerDependencies:
+      react: '>=19'
 
   '@sharadox/turborepo-configuration-web-library@0.1.4':
     resolution: {integrity: sha512-HvLEItkOWwcKSkm4r9k23RLGJ4O9YedyNZxKdoyHQN8s5VeT3kzST8NgzvJSiAAxUS5DnmaqKDfWzykArdB8HA==}
@@ -1317,6 +1326,10 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
+    engines: {node: '>=0.10.0'}
 
   readdirp@5.1.1:
     resolution: {integrity: sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==}
@@ -2139,6 +2152,11 @@ snapshots:
 
   '@sharadox/prettier-configuration-web-library@0.1.2': {}
 
+  '@sharadox/time-web-library@0.4.0-development.62(react@19.3.1)':
+    dependencies:
+      '@sharadox/web-library': 0.11.1
+      react: 19.3.1
+
   '@sharadox/turborepo-configuration-web-library@0.1.4(turbo@2.11.13)':
     dependencies:
       turbo: 2.11.13
@@ -2860,6 +2878,8 @@ snapshots:
   punycode.js@2.3.1: {}
 
   punycode@2.3.1: {}
+
+  react@19.3.1: {}
 
   readdirp@5.1.1: {}
 

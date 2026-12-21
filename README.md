@@ -129,11 +129,8 @@ const { items } = await list.run(database, list.input.parse({ subjectId }));
 - `QuietTime` is `{ timeZone, quietHours: [start, end], quietWeekdays? }`; hours run over midnight when the start is
   later, and equal hours mean none.
 
-### `zoned-time`
-
-- `zonedParts(instant, timeZone)` → `{ date: "yyyy-mm-dd", minutes, weekday }`.
-- `zonedTime(date, time, timeZone)` → `Date`: a wall clock to its instant. A time skipped when the clocks go forward
-  is read after the jump; a time that happens twice is its later one.
+The wall clock comes from `@sharadox/time-web-library/zoned-time` (`zonedTime`, `zonedParts`, `Weekday`), shared
+with the other libraries that read a company's time.
 
 ### `test-reminder-database`: `createTestReminderDatabase()` → `{ database, close, createActor }`
 

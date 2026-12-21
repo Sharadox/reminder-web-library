@@ -1,5 +1,5 @@
 import type { QuietTime } from "@sharadox/reminder-web-library/quiet-time/type";
-import { zonedParts, zonedTime } from "@sharadox/reminder-web-library/zoned-time";
+import { zonedParts, zonedTime } from "@sharadox/time-web-library/zoned-time";
 
 const DAY = 86_400_000;
 
