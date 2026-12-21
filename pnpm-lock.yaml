@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@sharadox/database-web-library':
-        specifier: 0.6.0-development.50
-        version: 0.6.0-development.50(@electric-sql/pglite@0.5.17)(eslint@9.39.5)
+        specifier: 0.8.0-development.56
+        version: 0.8.0-development.56(@electric-sql/pglite@0.5.17)(eslint@9.39.5)
       '@sharadox/time-web-library':
-        specifier: 0.4.0-development.62
-        version: 0.4.0-development.62(react@19.3.1)
+        specifier: 0.5.0-development.65
+        version: 0.5.0-development.65(react@19.3.1)
       '@sharadox/web-library':
         specifier: ^0.11.1
         version: 0.11.1
@@ -524,8 +524,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@sharadox/database-web-library@0.6.0-development.50':
-    resolution: {integrity: sha512-jdZBIDb7skK++QyUri/sVfNpPR0cZ4Z4z0yvhAJxePS7PGaqNx++hMx8hiYoAM818ax3Gd+i9FqrzSdMS3punw==}
+  '@sharadox/database-web-library@0.8.0-development.56':
+    resolution: {integrity: sha512-F0KTjNtltg8Q0+np1Vpha7TQ1z8EzBBGY1wGxBoE7XJlOKwAUjdpfgjyitmxTfRyCSQh0jMJDzKHojvF9YedXg==}
     engines: {node: '>=26'}
     peerDependencies:
       '@electric-sql/pglite': ^0.5.16
@@ -558,8 +558,8 @@ packages:
     resolution: {integrity: sha512-SFqfnfMqr2KoK5w/KAwYOS4NQGkOYPLzLhY/O/pVNLpzGPC24C/djE/v/0Agh91HGaLQO591DV1QHvwJw07N3w==}
     engines: {node: '>=26'}
 
-  '@sharadox/time-web-library@0.4.0-development.62':
-    resolution: {integrity: sha512-9tPdB64B+/hmy6wY9DoaW66fQ1XgluRRbd3NlxSnWybXq7yxHOZhBr5XGe6Q1TPJp0OVBvp91UhcBcrzR24Yzw==}
+  '@sharadox/time-web-library@0.5.0-development.65':
+    resolution: {integrity: sha512-nDDNMWJQ5xLsQ8m7OxKggJzMwDjY4GX53J9hiQm6ENhbGxUwF+orrDiWJEYxtphQdTZi9zkQyb0I7mhoyJHBGw==}
     engines: {node: '>=26'}
     peerDependencies:
       react: '>=19'
@@ -2120,7 +2120,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@sharadox/database-web-library@0.6.0-development.50(@electric-sql/pglite@0.5.17)(eslint@9.39.5)':
+  '@sharadox/database-web-library@0.8.0-development.56(@electric-sql/pglite@0.5.17)(eslint@9.39.5)':
     dependencies:
       '@aws-sdk/client-s3': 3.1194.0
       '@aws-sdk/credential-providers': 3.1194.0
@@ -2152,7 +2152,7 @@ snapshots:
 
   '@sharadox/prettier-configuration-web-library@0.1.2': {}
 
-  '@sharadox/time-web-library@0.4.0-development.62(react@19.3.1)':
+  '@sharadox/time-web-library@0.5.0-development.65(react@19.3.1)':
     dependencies:
       '@sharadox/web-library': 0.11.1
       react: 19.3.1
