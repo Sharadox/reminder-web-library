@@ -1,4 +1,4 @@
-import type { Weekday } from "@sharadox/reminder-web-library/zoned-time/type";
+import type { Weekday } from "@sharadox/time-web-library/zoned-time/type";
 
 /** When nothing may be sent: daily quiet hours and whole quiet weekdays, in the company's time zone. */
 export interface QuietTime {

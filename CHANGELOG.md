@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/reminder-web-library`, newest first.
 
+## 0.2.0
+
+The wall clock (`zonedTime`, `zonedParts`, `Weekday`) comes from time-web-library's `zoned-time`, shared with the other libraries; reminder-web-library's own `zoned-time` entry point is gone.
+
 ## 0.1.0
 
 - The reminder tables (`reminder`, `reminder_sent`, `reminder_canceled`) as forward-only migrations for any schema,
