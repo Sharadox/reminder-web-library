@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Kysely } from "kysely";
 import { planReminder } from "@sharadox/reminder-web-library/reminder-plan";
 import { readReminders } from "@sharadox/reminder-web-library/reminder-read";
-import { createReminderTestDatabase } from "@sharadox/reminder-web-library/reminder-test-database";
+import { createTestReminderDatabase } from "@sharadox/reminder-web-library/test-reminder-database";
 import type { ReminderDatabase } from "@sharadox/reminder-web-library/reminder-database/type";
 
 let database: Kysely<ReminderDatabase>;
 let close: () => Promise<void>;
-beforeEach(async () => ({ database, close } = await createReminderTestDatabase()));
+beforeEach(async () => ({ database, close } = await createTestReminderDatabase()));
 afterEach(() => close());
 
 test("reads a thing's reminders in the order they are due", async () => {

@@ -10,4 +10,5 @@ What changed in each version of `@sharadox/reminder-web-library`, newest first.
   again just before sending, sent exactly once with an injected sender, and canceled when their subject changes.
 - Quiet hours and quiet weekdays in the company's time zone (`isQuietTime`, `nextAllowedTime`), with the clock changes
   handled (`zonedTime`, `zonedParts`).
-- The scheduled route (`createReminderSendRoute`) and the API operations `reminder-list` and `reminder-cancel`.
+- The scheduled route (`createReminderSendRoute`), the API operations `reminder-list` and `reminder-cancel`
+  (`createReminderOperations`), and `createTestReminderDatabase` for tests.

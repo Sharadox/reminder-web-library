@@ -12,37 +12,39 @@ const reminder = z.object({
   id: z.uuid(),
   identifier,
   subjectId: z.uuid(),
-  dueAt: z.iso.datetime(),
+  dueAt: z.date(),
   state: z.enum(["planned", "sent", "canceled"]),
 });
 
-const reminderList: ReminderOperation<{ subjectId: string }, { items: z.infer<typeof reminder>[] }> = {
-  name: "reminder-list",
-  description: "Lists a thing's reminders (planned, sent and canceled) in the order they are due.",
-  way: "read",
-  input: z.object({ subjectId: z.uuid() }),
-  output: z.object({ items: z.array(reminder) }),
-  handle: async ({ database }, input) => ({
-    result: {
-      items: (await readReminders(database, input)).map((item) => ({ ...item, dueAt: item.dueAt.toISOString() })),
-    },
-  }),
-};
-
-const reminderCancel: ReminderOperation<{ subjectId: string; identifiers?: string[] }, { canceled: number }> = {
-  name: "reminder-cancel",
-  description: "Cancels a thing's planned reminders, of the rules given or of every rule; sent ones stay.",
-  way: "write",
-  input: z.object({ subjectId: z.uuid(), identifiers: z.array(identifier).max(100).optional() }),
-  output: z.object({ canceled: z.number().int().min(0) }),
-  handle: async ({ database }, input) => ({ result: { canceled: await cancelReminders(database, input) } }),
-};
+const operation = <Input extends z.ZodType, Output extends z.ZodType>(declared: ReminderOperation<Input, Output>) =>
+  declared;
 
 /**
- * The reminder library's API operations, for the application's registry: `reminder-list` and `reminder-cancel`. The
- * hourly run is a scheduled route instead (`createReminderSendRoute`).
+ * The reminder operations, each declared once for an application's operation registry (its API routes, server
+ * actions, OpenAPI and `llms.txt`): `reminder-list` (a thing's reminders) and `reminder-cancel` (stop a thing's planned
+ * ones). The hourly run is a scheduled route instead (`createReminderSendRoute`).
  *
  * @example
- * const registry = [...reminderOperations, ...leadOperations];
+ * const list = createReminderOperations()["reminder-list"];
+ * const { items } = await list.run(database, list.input.parse({ subjectId }));
  */
-export const reminderOperations = [reminderList, reminderCancel] as const;
+export function createReminderOperations() {
+  return {
+    "reminder-list": operation({
+      name: "reminder-list",
+      way: "read",
+      description: "Lists a thing's reminders (planned, sent and canceled) in the order they are due.",
+      input: z.object({ subjectId: z.uuid() }),
+      output: z.object({ items: z.array(reminder) }),
+      run: async (database, input) => ({ items: await readReminders(database, input) }),
+    }),
+    "reminder-cancel": operation({
+      name: "reminder-cancel",
+      way: "write",
+      description: "Cancels a thing's planned reminders, of the rules given or of every rule; sent ones stay.",
+      input: z.object({ subjectId: z.uuid(), identifiers: z.array(identifier).max(100).optional() }),
+      output: z.object({ canceled: z.number().int().min(0) }),
+      run: async (database, input) => ({ canceled: await cancelReminders(database, input) }),
+    }),
+  } satisfies Record<string, ReminderOperation>;
+}

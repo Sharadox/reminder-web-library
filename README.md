@@ -20,7 +20,7 @@ first.
 
 ```sh
 pnpm add @sharadox/reminder-web-library kysely
-pnpm add -D @electric-sql/pglite   # for createReminderTestDatabase in tests
+pnpm add -D @electric-sql/pglite   # for createTestReminderDatabase in tests
 ```
 
 ## Tables
@@ -40,16 +40,17 @@ Every table has a UUIDv7 `id` and the audit columns (`created_at`, `created_by`,
 
 Each export has its own entry point (`@sharadox/reminder-web-library/<name>`); types are in `…/<name>/type`.
 
-### `reminder-migration`
+### `reminder-migration`, `reminder-migrate`
 
-- `reminderMigrations({ schema, actorTable })` → `Migration[]` (`0001-reminder`): the tables, and the schema's audit
-  and type-count functions from database-web-library (`create or replace`). An application composing several libraries
-  applies them in its own migration run (platform-web-library's `migratePlatform`).
-- `migrateReminder(database, { schema, actorTable })` → names applied, on their own, recorded in
-  `REMINDER_MIGRATION_TABLE` (`reminder_migration`).
+- `createReminderMigrations({ schema?, actorTable? })` → `Migration[]` (`0001-reminder`; `platform` and
+  `account.application_account` by default): the tables, and the schema's audit and type-count functions from
+  database-web-library (`create or replace`). An application composing several libraries applies them in its own
+  migration run (platform-web-library's `migratePlatform`).
+- `migrateReminder(database, options?)` → names applied, on their own: the schema made when missing, recorded in
+  `REMINDER_MIGRATION_TABLE` (`reminder_migration`), the connection's search path put back.
 
 ```ts
-await migrateReminder(database, { schema: "platform", actorTable: "account.application_account" });
+await migrateReminder(database, { schema: "platform" });
 ```
 
 ### `reminder-plan`: `planReminder(database, { identifier, subjectId, dueAt }, { quietTime? })` → `Reminder`
@@ -109,10 +110,15 @@ export const GET = createReminderSendRoute({
 });
 ```
 
-### `reminder-operation`: `reminderOperations`
+### `reminder-operation`: `createReminderOperations()`
 
-The API operations, declared once for the application's registry (name, description, way, zod input and output, handler
-answering `{ result }` or `{ refused }`): `reminder-list` (read) and `reminder-cancel` (write).
+The API operations, declared once for the application's registry, each `{ name, way, description, input, output, run }`
+(zod schemas): `reminder-list` (read) and `reminder-cancel` (write).
+
+```ts
+const list = createReminderOperations()["reminder-list"];
+const { items } = await list.run(database, list.input.parse({ subjectId }));
+```
 
 ### `quiet-time`
 
@@ -129,9 +135,10 @@ answering `{ result }` or `{ refused }`): `reminder-list` (read) and `reminder-c
 - `zonedTime(date, time, timeZone)` → `Date`: a wall clock to its instant. A time skipped when the clocks go forward
   is read after the jump; a time that happens twice is its later one.
 
-### `reminder-test-database`: `createReminderTestDatabase()` → `{ database, close }`
+### `test-reminder-database`: `createTestReminderDatabase()` → `{ database, close, createActor }`
 
-For tests: PGlite with the tables in `platform`, the audit columns referencing a bare `account.application_account`.
+For tests: PGlite with the tables in `platform`, the audit columns referencing a stand-in `account.application_account`
+(`createActor` adds one).
 
 ### `reminder-database/type`
 

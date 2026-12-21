@@ -1,6 +1,4 @@
-import type { Kysely } from "kysely";
 import { auditMigration } from "@sharadox/database-web-library/audit-migration";
-import { migrate } from "@sharadox/database-web-library/migration";
 import type { Migration } from "@sharadox/database-web-library/migration/type";
 import { createTypeCheck } from "@sharadox/database-web-library/type-check-create";
 import { typeCountMigration } from "@sharadox/database-web-library/type-count-migration";
@@ -17,9 +15,12 @@ export const REMINDER_MIGRATION_TABLE = "reminder_migration";
  * audit and type-count functions (`create or replace`), so the library works alone or beside others.
  *
  * @example
- * const migrations = reminderMigrations({ schema: "platform", actorTable: "account.application_account" });
+ * const migrations = createReminderMigrations({ schema: "platform", actorTable: "account.application_account" });
  */
-export function reminderMigrations({ schema, actorTable }: ReminderMigrationOptions): Migration[] {
+export function createReminderMigrations({
+  schema = "platform",
+  actorTable = "account.application_account",
+}: ReminderMigrationOptions = {}): Migration[] {
   return [
     {
       name: "0001-reminder",
@@ -41,19 +42,4 @@ export function reminderMigrations({ schema, actorTable }: ReminderMigrationOpti
       ${createTypeCheck("reminder", ["reminder_sent", "reminder_canceled"], "at-most-one")}`,
     },
   ];
-}
-
-/**
- * Creates or updates the reminder tables on their own, tracked in `reminder_migration`. Returns the names applied. An
- * application composing several libraries (platform-web-library's `migratePlatform`) applies `reminderMigrations`
- * itself instead.
- *
- * @example
- * await migrateReminder(database, { schema: "platform", actorTable: "account.application_account" });
- */
-export function migrateReminder<Schema>(
-  database: Kysely<Schema>,
-  options: ReminderMigrationOptions,
-): Promise<string[]> {
-  return migrate(database, reminderMigrations(options), { table: REMINDER_MIGRATION_TABLE });
 }

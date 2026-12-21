@@ -2,25 +2,20 @@ import type { Kysely } from "kysely";
 import type { z } from "zod";
 import type { ReminderDatabase } from "@sharadox/reminder-web-library/reminder-database/type";
 
-/** What an operation answers: its result, or the identifier of why it was refused. */
-export type OperationAnswer<Output> = { result: Output } | { refused: string };
-
-/** What the application gives every reminder operation. */
-export interface ReminderOperationContext {
-  database: Kysely<ReminderDatabase>;
-}
+/** The four ways of an Action in the account system. */
+export type ReminderOperationWay = "create" | "read" | "write" | "delete";
 
 /**
- * One API operation, declared once (agent-first): its name (`<object>-<verb>`), what it does, the way of the
- * subject's Action it needs (the application maps it to its Actions), its input and output schemas, and its handler.
- * The application's operation registry serves it as `/api/<object>/<verb>` and as a server action, and lists it in
- * OpenAPI and `llms.txt`.
+ * One operation an API (and an agent) can call, declared once: its name (`reminder-<verb>`, served at
+ * `/api/reminder/<verb>`), the way of the Action it needs (the application picks the Action: the subject's, a
+ * payment request's or a quotation's), what it does, its input and output schemas, and what runs it with the parsed
+ * input.
  */
-export interface ReminderOperation<Input, Output> {
+export interface ReminderOperation<Input extends z.ZodType = z.ZodType, Output extends z.ZodType = z.ZodType> {
   name: string;
+  way: ReminderOperationWay;
   description: string;
-  way: "create" | "read" | "write" | "delete";
-  input: z.ZodType<Input>;
-  output: z.ZodType<Output>;
-  handle: (context: ReminderOperationContext, input: Input) => Promise<OperationAnswer<Output>>;
+  input: Input;
+  output: Output;
+  run: (database: Kysely<ReminderDatabase>, input: z.infer<Input>) => Promise<z.infer<Output>>;
 }

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Kysely } from "kysely";
 import { planReminder } from "@sharadox/reminder-web-library/reminder-plan";
-import { createReminderTestDatabase } from "@sharadox/reminder-web-library/reminder-test-database";
+import { createTestReminderDatabase } from "@sharadox/reminder-web-library/test-reminder-database";
 import type { ReminderDatabase } from "@sharadox/reminder-web-library/reminder-database/type";
 import type { QuietTime } from "@sharadox/reminder-web-library/quiet-time/type";
 
 let database: Kysely<ReminderDatabase>;
 let close: () => Promise<void>;
-beforeEach(async () => ({ database, close } = await createReminderTestDatabase()));
+beforeEach(async () => ({ database, close } = await createTestReminderDatabase()));
 afterEach(() => close());
 
 const LISBON: QuietTime = { timeZone: "Europe/Lisbon", quietHours: ["21:00", "09:00"], quietWeekdays: ["sunday"] };
