@@ -6,6 +6,11 @@ The guide for any agent (or person) working in this repository. It is vendor-neu
 
 Reminders for web applications: timed Communications sent once by rule unless a condition holds, recorded so each is sent only once, outside quiet hours.
 
+- The tables (`reminder`, `reminder_sent`, `reminder_canceled`) are migrations for any schema (`reminderMigrations`), built with database-web-library's helpers and following the workspace's Database rules; a migration once merged is never edited (its checksum is recorded), changes are new migrations.
+- The engine never sends anything itself: each rule's `holds` and `send` are injected by the application (platform-web-library). Keep it free of mail, account or other domain libraries.
+- Time-based behavior is tested with an injected clock (`now`), never the machine's; quiet-time tests cover Lisbon's clock changes.
+- Database tests run on PGlite (`createReminderTestDatabase`), which takes a few seconds per test: the timeouts are 120 s.
+
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`
