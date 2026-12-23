@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       '@sharadox/database-web-library':
-        specifier: 0.8.0-development.56
-        version: 0.8.0-development.56(@electric-sql/pglite@0.5.17)(eslint@9.39.5)
+        specifier: 0.8.1-development.60
+        version: 0.8.1-development.60(@electric-sql/pglite@0.5.17)(eslint@9.39.5)
       '@sharadox/time-web-library':
-        specifier: 0.5.0-development.65
-        version: 0.5.0-development.65(react@19.3.1)
+        specifier: 0.5.1-development.68
+        version: 0.5.1-development.68(react@19.3.1)
       '@sharadox/web-library':
-        specifier: ^0.11.1
-        version: 0.11.1
+        specifier: 0.12.1-development.75
+        version: 0.12.1-development.75
       kysely:
         specifier: ^0.28.21
         version: 0.28.21
@@ -524,8 +524,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@sharadox/database-web-library@0.8.0-development.56':
-    resolution: {integrity: sha512-F0KTjNtltg8Q0+np1Vpha7TQ1z8EzBBGY1wGxBoE7XJlOKwAUjdpfgjyitmxTfRyCSQh0jMJDzKHojvF9YedXg==}
+  '@sharadox/database-web-library@0.8.1-development.60':
+    resolution: {integrity: sha512-xhB3DjqPCBOUsPqBIKlX2P1HxyQPMqjIzWVaVHr4pnwMuQpJopH/V97PR+9aJGYSZgo+LeoMyD6gy3ilgi47XA==}
     engines: {node: '>=26'}
     peerDependencies:
       '@electric-sql/pglite': ^0.5.16
@@ -558,8 +558,8 @@ packages:
     resolution: {integrity: sha512-SFqfnfMqr2KoK5w/KAwYOS4NQGkOYPLzLhY/O/pVNLpzGPC24C/djE/v/0Agh91HGaLQO591DV1QHvwJw07N3w==}
     engines: {node: '>=26'}
 
-  '@sharadox/time-web-library@0.5.0-development.65':
-    resolution: {integrity: sha512-nDDNMWJQ5xLsQ8m7OxKggJzMwDjY4GX53J9hiQm6ENhbGxUwF+orrDiWJEYxtphQdTZi9zkQyb0I7mhoyJHBGw==}
+  '@sharadox/time-web-library@0.5.1-development.68':
+    resolution: {integrity: sha512-kEJfQF620ZeOzodK54P7jYbriVVSVcJkI10ZplO6Z8NfGtBEI+GLkSuOLVjfAck+3ciPgHv7u1NgOvuFm7mbTQ==}
     engines: {node: '>=26'}
     peerDependencies:
       react: '>=19'
@@ -584,8 +584,8 @@ packages:
       '@vitest/coverage-v8': '>=5'
       vitest: '>=5'
 
-  '@sharadox/web-library@0.11.1':
-    resolution: {integrity: sha512-8DZLPOh45wG/e0sdfR+dKEX33pOZzV5bNOfPS5MwQTu41mj+NyE4OWqO2XElacMUSA1EBhGF4Gpt5XVz/NWsaQ==}
+  '@sharadox/web-library@0.12.1-development.75':
+    resolution: {integrity: sha512-tZkCu33NPCYqVNbh+B5Qygvqd9FqkmNjNJQHd7LPuaJ8WrK8+ekDWXc6moPE/EMhYGE0YiIvd4DhOH45w99tyw==}
     engines: {node: '>=26'}
 
   '@shikijs/engine-oniguruma@3.23.0':
@@ -2120,12 +2120,12 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@sharadox/database-web-library@0.8.0-development.56(@electric-sql/pglite@0.5.17)(eslint@9.39.5)':
+  '@sharadox/database-web-library@0.8.1-development.60(@electric-sql/pglite@0.5.17)(eslint@9.39.5)':
     dependencies:
       '@aws-sdk/client-s3': 3.1194.0
       '@aws-sdk/credential-providers': 3.1194.0
       '@neondatabase/serverless': 1.2.2
-      '@sharadox/web-library': 0.11.1
+      '@sharadox/web-library': 0.12.1-development.75
       kysely: 0.28.21
       uuid: 14.0.3
       zod: 4.6.7
@@ -2152,9 +2152,9 @@ snapshots:
 
   '@sharadox/prettier-configuration-web-library@0.1.2': {}
 
-  '@sharadox/time-web-library@0.5.0-development.65(react@19.3.1)':
+  '@sharadox/time-web-library@0.5.1-development.68(react@19.3.1)':
     dependencies:
-      '@sharadox/web-library': 0.11.1
+      '@sharadox/web-library': 0.12.1-development.75
       react: 19.3.1
 
   '@sharadox/turborepo-configuration-web-library@0.1.4(turbo@2.11.13)':
@@ -2176,7 +2176,7 @@ snapshots:
       - oxc-transform-react
       - vite
 
-  '@sharadox/web-library@0.11.1': {}
+  '@sharadox/web-library@0.12.1-development.75': {}
 
   '@shikijs/engine-oniguruma@3.23.0':
     dependencies:

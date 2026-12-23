@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/reminder-web-library",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Reminders for web applications: timed Communications sent once by rule unless a condition holds, recorded so each is sent only once, outside quiet hours.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
@@ -53,9 +53,9 @@
     "*.{json,md,yml,yaml}": "prettier --write"
   },
   "dependencies": {
-    "@sharadox/database-web-library": "0.8.0-development.56",
-    "@sharadox/time-web-library": "0.5.0-development.65",
-    "@sharadox/web-library": "^0.11.1",
+    "@sharadox/database-web-library": "0.8.1-development.60",
+    "@sharadox/time-web-library": "0.5.1-development.68",
+    "@sharadox/web-library": "0.12.1-development.75",
     "kysely": "^0.28.21",
     "zod": "^4.6.7"
   },
