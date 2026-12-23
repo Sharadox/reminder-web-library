@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/reminder-web-library`, newest first.
 
+## 0.2.2
+
+Uses the newest development builds (web-library 0.12.1-development.75 and the libraries below it), so the Luis Pires Decor sites install one copy of each.
+
 ## 0.2.1
 
 Pins the platform's shared development builds (time-web-library 0.5.0-development.65 and database-web-library 0.8.0-development.56), so every platform library gets one copy of each.
