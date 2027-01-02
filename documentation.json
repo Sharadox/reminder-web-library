@@ -1,0 +1,810 @@
+{
+  "name": "@sharadox/reminder-web-library",
+  "description": "Reminders for web applications: timed Communications sent once by rule unless a condition holds, recorded so each is sent only once, outside quiet hours.",
+  "homepage": "https://sharadox.com/en/documentation/reminder-web-library",
+  "install": "pnpm add @sharadox/reminder-web-library",
+  "guide": "Timed reminders for web applications, each sent exactly once: a quotation's follow-ups and its expiry warning, unpaid\npayment reminders, the review request after a delivery, anything that must go out at a time unless something changed\nfirst.\n\n- **Planned when their cause happens:** `planReminder` stores \"send rule X about thing Y at time T\" (one per rule,\n  thing and time; planning it again changes nothing).\n- **Checked again just before sending:** each rule's `holds` says whether its condition still holds; otherwise the\n  reminder is canceled, never sent.\n- **Sent once:** each due reminder is locked in its own transaction and recorded as sent in the same transaction as\n  its sending; a send that throws records nothing and is tried again at the next run.\n- **Quiet time:** nothing is sent in the company's quiet hours or on its quiet weekdays (Lisbon's 21:00–09:00 and\n  Sundays for Luis Pires Decor), in its time zone, summer time included: those wait for the next allowed run.\n- **Canceled when their subject changes:** `cancelReminders` for a thing (and some rules).\n- **The sending is injected:** a rule's `send` does the email or Communication, so the engine depends on no mail\n  library.\n\n## Tables\n\nIn the application's schema (the migrations run with it first in the search path), by the workspace's Database rules:\n\n| Table               | Columns                                 | Notes                                                             |\n| ------------------- | --------------------------------------- | ----------------------------------------------------------------- |\n| `reminder`          | identifier (a rule), subject_id, due_at | Unique on (identifier, subject_id, due_at); identifier kebab case |\n| `reminder_sent`     | reminder_id (unique)                    | Fact                                                              |\n| `reminder_canceled` | reminder_id (unique)                    | Fact; at most one of the two facts per reminder (at commit)       |\n\nEvery table has a UUIDv7 `id` and the audit columns (`created_at`, `created_by`, `last_updated_at`,\n`last_updated_by`); a fact's time is its `created_at`. `subject_id` names a thing of any library: no foreign key.\n\n## API\n\nEach export has its own entry point (`@sharadox/reminder-web-library/<name>`); types are in `…/<name>/type`.\n\n### `reminder-migration`, `reminder-migrate`\n\n- `createReminderMigrations({ schema?, actorTable? })` → `Migration[]` (`0001-reminder`; `platform` and\n  `account.application_account` by default): the tables, and the schema's audit and type-count functions from\n  database-web-library (`create or replace`). An application composing several libraries applies them in its own\n  migration run (platform-web-library's `migratePlatform`).\n- `migrateReminder(database, options?)` → names applied, on their own: the schema made when missing, recorded in\n  `REMINDER_MIGRATION_TABLE` (`reminder_migration`), the connection's search path put back.\n\n```ts\nawait migrateReminder(database, { schema: \"platform\" });\n```\n\n### `reminder-plan`: `planReminder(database, { identifier, subjectId, dueAt }, { quietTime? })` → `Reminder`\n\nPlans a reminder; a `dueAt` in the quiet time moves to the next allowed time. The same rule, thing and time again\nanswers the reminder already there; a canceled one is planned again, a sent one stays sent. Run it in the transaction\nof its cause.\n\n```ts\nawait planReminder(transaction, { identifier: \"quotation-follow-up\", subjectId: quotation.id, dueAt }, { quietTime });\n```\n\n### `reminder-cancel`: `cancelReminders(database, { subjectId, identifiers? })` → number canceled\n\nCancels a thing's planned reminders (of the rules given, or all); sent ones stay.\n\n### `reminder-read`: `readReminders(database, { subjectId })` → `Reminder[]`\n\nA thing's reminders in the order they are due. `Reminder` is `{ id, identifier, subjectId, dueAt, state }`, `state`\nbeing `planned`, `sent` or `canceled` (`ReminderState`, in `reminder-query/type`).\n\n### `reminder-query`: `selectReminders(database)`\n\nThe Kysely query every read starts from, each row a `Reminder`, to filter further.\n\n### `reminder-send`: `sendDueReminders(database, { now, rules, quietTime?, limit? })` → `ReminderSendSummary`\n\nOne run (the hourly cron): the reminders due by `now` (the injected clock), oldest first, at most `limit` (100). Each\nis locked, looked at again, checked with its rule's `holds`, sent with its `send`, and recorded, in one transaction:\ntwo runs at once send it once. `rules` maps each rule's identifier to a `ReminderRule`:\n\n```ts\nconst rules: Record<string, ReminderRule> = {\n  \"quotation-follow-up\": {\n    holds: (reminder) => isStillSent(reminder.subjectId),\n    send: (reminder) => sendQuotationFollowUp(reminder.subjectId, { idempotencyKey: reminder.id }),\n  },\n};\nconst summary = await sendDueReminders(database, { now: new Date(), rules, quietTime });\n// { quiet, sent: [ids], canceled: [ids], failed: [{ id, reason }], unknown: [ids] }\n```\n\n`holds` and `send` get the reminder and the run's transaction (what they write commits with the sent fact). A run in\nthe quiet time answers `quiet: true` and does nothing; a rule the run doesn't know leaves its reminders planned\n(`unknown`).\n\n### `reminder-send-route`: `createReminderSendRoute({ secret, send })` → `(request) => Promise<Response>`\n\nThe handler of `GET /api/reminder/send` for Vercel Cron: `Authorization: Bearer <secret>` compared in constant time,\n401 `{ \"refused\": \"authorization\" }` otherwise (and always while no secret is set), `{ \"result\": <summary> }` when run.\n\n```ts\n// src/app/api/reminder/send/route.ts\nexport const GET = createReminderSendRoute({\n  secret: () => process.env.CRON_SECRET,\n  send: () => sendDueReminders(database, { now: new Date(), rules, quietTime }),\n});\n```\n\n### `reminder-operation`: `createReminderOperations()`\n\nThe API operations, declared once for the application's registry, each `{ name, way, description, input, output, run }`\n(zod schemas): `reminder-list` (read) and `reminder-cancel` (write).\n\n```ts\nconst list = createReminderOperations()[\"reminder-list\"];\nconst { items } = await list.run(database, list.input.parse({ subjectId }));\n```\n\n### `quiet-time`\n\n- `isQuietTime(instant, quietTime)` → boolean.\n- `nextAllowedTime(instant, quietTime)` → `Date`: the instant itself when allowed, else the end of the quiet hours (or\n  midnight after a quiet weekday) on the first day that allows it. Throws `RangeError` when every weekday is quiet.\n- `readTimeOfDay(\"21:30\")` → 1290.\n- `QuietTime` is `{ timeZone, quietHours: [start, end], quietWeekdays? }`; hours run over midnight when the start is\n  later, and equal hours mean none.\n\nThe wall clock comes from `@sharadox/time-web-library/zoned-time` (`zonedTime`, `zonedParts`, `Weekday`), shared\nwith the other libraries that read a company's time.\n\n### `test-reminder-database`: `createTestReminderDatabase()` → `{ database, close, createActor }`\n\nFor tests: PGlite with the tables in `platform`, the audit columns referencing a stand-in `account.application_account`\n(`createActor` adds one).\n\n### `reminder-database/type`\n\n`ReminderDatabase`, the Kysely types of the tables.",
+  "modules": [
+    {
+      "name": "quiet-time",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readTimeOfDay",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/quiet-time",
+          "signatures": ["readTimeOfDay(time: string): number"],
+          "summary": "A time of day (`hh:mm`, 24-hour) as minutes since midnight; throws `RangeError` otherwise.",
+          "examples": ["readTimeOfDay(\"21:30\"); // 1290"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "isQuietTime",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/quiet-time",
+          "signatures": ["isQuietTime(instant: Date, properties: QuietTime): boolean"],
+          "summary": "Whether nothing may be sent at `instant`: within the quiet hours or on a quiet weekday, in the company's time zone.",
+          "examples": [
+            "isQuietTime(new Date(\"2027-01-04T22:00:00Z\"), { timeZone: \"Europe/Lisbon\", quietHours: [\"21:00\", \"09:00\"] }); // true"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "nextAllowedTime",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/quiet-time",
+          "signatures": ["nextAllowedTime(instant: Date, quietTime: QuietTime): Date"],
+          "summary": "The first instant from `instant` on when sending is allowed: `instant` itself when it isn't quiet, otherwise the\nend of the quiet hours (or midnight after a quiet weekday) on the first day that allows it, with the clock changes\nof the time zone taken into account. Throws `RangeError` when every weekday is quiet.",
+          "examples": [
+            "// Saturday 22:30 in Lisbon, with quiet nights and Sundays: Monday 09:00.\nnextAllowedTime(new Date(\"2027-01-02T22:30:00Z\"), lisbon); // 2027-01-04T09:00:00.000Z"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QuietTime",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/quiet-time/type",
+          "signatures": ["interface QuietTime"],
+          "summary": "When nothing may be sent: daily quiet hours and whole quiet weekdays, in the company's time zone.",
+          "examples": [],
+          "members": [
+            {
+              "name": "timeZone",
+              "type": "string",
+              "optional": false,
+              "summary": "The company's time zone (`Europe/Lisbon`).",
+              "default": ""
+            },
+            {
+              "name": "quietHours",
+              "type": "readonly [string, string]",
+              "optional": false,
+              "summary": "From when to when, `hh:mm` each; it runs over midnight when the start is later (`[\"21:00\", \"09:00\"]`). Equal: none.",
+              "default": ""
+            },
+            {
+              "name": "quietWeekdays",
+              "type": "readonly Weekday[]",
+              "optional": true,
+              "summary": "Whole days nothing is sent (`[\"sunday\"]`); none by default.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-cancel",
+      "summary": "",
+      "exports": [
+        {
+          "name": "cancelReminders",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-cancel",
+          "signatures": [
+            "cancelReminders(database: Kysely<ReminderDatabase>, properties: ReminderCancelInput): Promise<number>"
+          ],
+          "summary": "Cancels a thing's planned reminders when it changes so that they no longer apply (a quotation accepted cancels its\nfollow-ups and its expiry warning; a payment cancels the request's reminders). Sent and already canceled ones stay\nas they are. Answers how many were canceled. Run it in the transaction of the change.",
+          "examples": [
+            "await cancelReminders(database, { subjectId: quotation.id, identifiers: [\"quotation-follow-up\", \"quotation-expiring\"] });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderCancelInput",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-cancel/type",
+          "signatures": ["interface ReminderCancelInput"],
+          "summary": "Which planned reminders to cancel: a thing's, of some rules or of all.",
+          "examples": [],
+          "members": [
+            {
+              "name": "subjectId",
+              "type": "string",
+              "optional": false,
+              "summary": "The thing that changed.",
+              "default": ""
+            },
+            {
+              "name": "identifiers",
+              "type": "readonly string[]",
+              "optional": true,
+              "summary": "Only these rules' reminders; every rule's when left out.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-database",
+      "summary": "",
+      "exports": [
+        {
+          "name": "AuditColumns",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-database/type",
+          "signatures": ["interface AuditColumns"],
+          "summary": "Who made and last changed a row, and when: filled by the audit trigger, never written by hand.",
+          "examples": [],
+          "members": [
+            {
+              "name": "created_at",
+              "type": "ColumnType<Date, Date | undefined, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "created_by",
+              "type": "ColumnType<string | null, string | null | undefined, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "last_updated_at",
+              "type": "ColumnType<Date | null, never, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "last_updated_by",
+              "type": "ColumnType<string | null, never, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderTable",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-database/type",
+          "signatures": ["interface ReminderTable extends AuditColumns"],
+          "summary": "A planned reminder: send the rule `identifier` about the thing `subject_id` at `due_at`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "Generated<string>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "identifier",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "subject_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "due_at",
+              "type": "Date",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderFactTable",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-database/type",
+          "signatures": ["interface ReminderFactTable extends AuditColumns"],
+          "summary": "A fact about a reminder: it was sent, or canceled (its condition no longer held).",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "Generated<string>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "reminder_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderDatabase",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-database/type",
+          "signatures": ["interface ReminderDatabase"],
+          "summary": "The reminder library's tables, as Kysely sees them.",
+          "examples": [],
+          "members": [
+            {
+              "name": "reminder",
+              "type": "ReminderTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "reminder_sent",
+              "type": "ReminderFactTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "reminder_canceled",
+              "type": "ReminderFactTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-migrate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "migrateReminder",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-migrate",
+          "signatures": [
+            "migrateReminder(database: Kysely<Schema>, options?: ReminderMigrationOptions): Promise<string[]>"
+          ],
+          "summary": "Creates or updates the reminder tables on their own, in their schema (`platform` by default, made when missing),\nrecorded in `reminder_migration`, then puts the connection's search path back. Returns the names applied. An\napplication composing several libraries (platform-web-library's `migratePlatform`) applies `createReminderMigrations`\nitself instead.",
+          "examples": ["await migrateReminder(database, { schema: \"platform\" });"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-migration",
+      "summary": "",
+      "exports": [
+        {
+          "name": "REMINDER_MIGRATION_TABLE",
+          "kind": "constant",
+          "import": "@sharadox/reminder-web-library/reminder-migration",
+          "signatures": ["REMINDER_MIGRATION_TABLE: \"reminder_migration\""],
+          "summary": "The table that records which reminder migrations a database has applied, when they run on their own.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "createReminderMigrations",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-migration",
+          "signatures": ["createReminderMigrations(properties?: ReminderMigrationOptions): Migration[]"],
+          "summary": "The reminder tables, forward only, for a schema (the migrations run with it first in the search path): `reminder`\n(a rule's identifier, the thing it is about and when it is due; one per rule, thing and time), and its facts\n`reminder_sent` and `reminder_canceled` (at most one of the two). The first migration also writes the schema's\naudit and type-count functions (`create or replace`), so the library works alone or beside others.",
+          "examples": [
+            "const migrations = createReminderMigrations({ schema: \"platform\", actorTable: \"account.application_account\" });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderMigrationOptions",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-migration/type",
+          "signatures": ["interface ReminderMigrationOptions"],
+          "summary": "Where the reminder tables go, and whom their audit columns name.",
+          "examples": [],
+          "members": [
+            {
+              "name": "schema",
+              "type": "string",
+              "optional": true,
+              "summary": "The schema of the tables (`platform` by default).",
+              "default": ""
+            },
+            {
+              "name": "actorTable",
+              "type": "string",
+              "optional": true,
+              "summary": "The table of whoever acts, which the audit columns reference (`account.application_account` by default).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-operation",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createReminderOperations",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-operation",
+          "signatures": ["createReminderOperations(): { reminder-list; reminder-cancel }"],
+          "summary": "The reminder operations, each declared once for an application's operation registry (its API routes, server\nactions, OpenAPI and `llms.txt`): `reminder-list` (a thing's reminders) and `reminder-cancel` (stop a thing's planned\nones). The hourly run is a scheduled route instead (`createReminderSendRoute`).",
+          "examples": [
+            "const list = createReminderOperations()[\"reminder-list\"];\nconst { items } = await list.run(database, list.input.parse({ subjectId }));"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderOperationWay",
+          "kind": "type",
+          "import": "@sharadox/reminder-web-library/reminder-operation/type",
+          "signatures": ["type ReminderOperationWay = \"create\" | \"read\" | \"write\" | \"delete\""],
+          "summary": "The four ways of an Action in the account system.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderOperation",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-operation/type",
+          "signatures": ["interface ReminderOperation"],
+          "summary": "One operation an API (and an agent) can call, declared once: its name (`reminder-<verb>`, served at\n`/api/reminder/<verb>`), the way of the Action it needs (the application picks the Action: the subject's, a\npayment request's or a quotation's), what it does, its input and output schemas, and what runs it with the parsed\ninput.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "way",
+              "type": "ReminderOperationWay",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "input",
+              "type": "Input",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "output",
+              "type": "Output",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "run",
+              "type": "(database: Kysely<ReminderDatabase>, input: output<Input>) => Promise<output<Output>>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-plan",
+      "summary": "",
+      "exports": [
+        {
+          "name": "planReminder",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-plan",
+          "signatures": [
+            "planReminder(database: Kysely<ReminderDatabase>, properties: ReminderPlan, properties?: ReminderPlanOptions): Promise<Reminder>"
+          ],
+          "summary": "Plans a reminder when its cause happens (a quotation sent plans its follow-ups and its expiry warning; a due date\nplans the payment reminders). A due time in the quiet time moves to the next allowed one. Planning the same rule,\nthing and time again changes nothing (it answers the reminder already there), except that a canceled one is\nplanned again (its condition holds again); a sent one stays sent. Run it in the transaction of its cause.",
+          "examples": [
+            "await planReminder(database, { identifier: \"quotation-follow-up\", subjectId: quotation.id, dueAt }, { quietTime });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderPlan",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-plan/type",
+          "signatures": ["interface ReminderPlan"],
+          "summary": "What to remind of: the rule, the thing it is about and when.",
+          "examples": [],
+          "members": [
+            {
+              "name": "identifier",
+              "type": "string",
+              "optional": false,
+              "summary": "The rule's identifier, kebab case (`quotation-follow-up`).",
+              "default": ""
+            },
+            {
+              "name": "subjectId",
+              "type": "string",
+              "optional": false,
+              "summary": "The thing's id (a quotation, a payment request…).",
+              "default": ""
+            },
+            {
+              "name": "dueAt",
+              "type": "Date",
+              "optional": false,
+              "summary": "When it is due.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderPlanOptions",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-plan/type",
+          "signatures": ["interface ReminderPlanOptions"],
+          "summary": "How a reminder is planned.",
+          "examples": [],
+          "members": [
+            {
+              "name": "quietTime",
+              "type": "QuietTime",
+              "optional": true,
+              "summary": "When nothing may be sent: a due time inside it moves to the next allowed time.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-query",
+      "summary": "",
+      "exports": [
+        {
+          "name": "selectReminders",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-query",
+          "signatures": [
+            "selectReminders(database: Kysely<ReminderDatabase>): SelectQueryBuilder<ReminderDatabase, \"reminder\", { id: string; identifier: string; subjectId: string; dueAt: Date; state: ReminderState }>"
+          ],
+          "summary": "The query every reminder read starts from: each reminder as a `Reminder` (`id`, `identifier`, `subjectId`, `dueAt`\nand its `state` computed from its facts), to filter and order further.",
+          "examples": [
+            "const due = await selectReminders(database).where(\"reminder.due_at\", \"<=\", now).execute();"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderState",
+          "kind": "type",
+          "import": "@sharadox/reminder-web-library/reminder-query/type",
+          "signatures": ["type ReminderState = \"planned\" | \"sent\" | \"canceled\""],
+          "summary": "Where a reminder is: waiting to be sent, sent, or canceled (its condition no longer held).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Reminder",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-query/type",
+          "signatures": ["interface Reminder"],
+          "summary": "A reminder: the rule `identifier` about the thing `subjectId`, due at `dueAt`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "identifier",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "subjectId",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "dueAt",
+              "type": "Date",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "state",
+              "type": "ReminderState",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readReminders",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-read",
+          "signatures": [
+            "readReminders(database: Kysely<ReminderDatabase>, properties: ReminderReadInput): Promise<Reminder[]>"
+          ],
+          "summary": "A thing's reminders, planned, sent and canceled, in the order they are due (a thing has a few: no paging).",
+          "examples": ["const reminders = await readReminders(database, { subjectId: paymentRequest.id });"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderReadInput",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-read/type",
+          "signatures": ["interface ReminderReadInput"],
+          "summary": "Whose reminders to read.",
+          "examples": [],
+          "members": [
+            {
+              "name": "subjectId",
+              "type": "string",
+              "optional": false,
+              "summary": "The thing they are about.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-send",
+      "summary": "",
+      "exports": [
+        {
+          "name": "sendDueReminders",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-send",
+          "signatures": [
+            "sendDueReminders(database: Kysely<ReminderDatabase>, properties: ReminderSendOptions): Promise<ReminderSendSummary>"
+          ],
+          "summary": "Sends the reminders due by `now`, oldest first, each exactly once: every reminder is locked in its own transaction\n(another run at the same time waits, then skips it), looked at again (still there and planned), its rule's condition checked (canceled\nwhen it no longer holds), sent through the rule, and recorded as sent in the same transaction. A send that throws\nrecords nothing and is tried again at the next run; a rule the caller doesn't know is left planned. A run inside\nthe quiet time sends nothing.",
+          "examples": ["const summary = await sendDueReminders(database, { now: new Date(), rules, quietTime });"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderRule",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-send/type",
+          "signatures": ["interface ReminderRule"],
+          "summary": "What a reminder rule does when one of its reminders is due: whether its condition still holds (else it is\ncanceled), and the sending itself (an email, a Communication: injected, so the engine depends on no mail library).\nBoth run inside the transaction that locks the reminder, which commits with the sent or canceled fact: a rule may\nwrite in it, and the reminder's `id` is its idempotency key.",
+          "examples": [],
+          "members": [
+            {
+              "name": "holds",
+              "type": "(reminder: Reminder, transaction: Transaction<ReminderDatabase>) => boolean | Promise<boolean>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "send",
+              "type": "(reminder: Reminder, transaction: Transaction<ReminderDatabase>) => void | Promise<void>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderSendOptions",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-send/type",
+          "signatures": ["interface ReminderSendOptions"],
+          "summary": "One run of the reminder engine (the hourly cron).",
+          "examples": [],
+          "members": [
+            {
+              "name": "now",
+              "type": "Date",
+              "optional": false,
+              "summary": "The run's time: reminders due by then are sent (the injected clock).",
+              "default": ""
+            },
+            {
+              "name": "rules",
+              "type": "Readonly<Record<string, ReminderRule>>",
+              "optional": false,
+              "summary": "Each rule's identifier and what it does.",
+              "default": ""
+            },
+            {
+              "name": "quietTime",
+              "type": "QuietTime",
+              "optional": true,
+              "summary": "When nothing is sent: a run inside it sends nothing, and the due reminders wait for the next allowed run.",
+              "default": ""
+            },
+            {
+              "name": "limit",
+              "type": "number",
+              "optional": true,
+              "summary": "The most reminders one run handles (1 or more), 100 by default; the rest wait for the next run.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderSendSummary",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-send/type",
+          "signatures": ["interface ReminderSendSummary"],
+          "summary": "What a run did, each list of reminder ids in the order they were due.",
+          "examples": [],
+          "members": [
+            {
+              "name": "quiet",
+              "type": "boolean",
+              "optional": false,
+              "summary": "The run fell in the quiet time and did nothing.",
+              "default": ""
+            },
+            {
+              "name": "sent",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "canceled",
+              "type": "string[]",
+              "optional": false,
+              "summary": "Their condition no longer held.",
+              "default": ""
+            },
+            {
+              "name": "failed",
+              "type": "{ id: string; reason: string }[]",
+              "optional": false,
+              "summary": "Their sending threw: nothing recorded, tried again next run.",
+              "default": ""
+            },
+            {
+              "name": "unknown",
+              "type": "string[]",
+              "optional": false,
+              "summary": "Of rules this run doesn't know: left planned.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reminder-send-route",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createReminderSendRoute",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/reminder-send-route",
+          "signatures": [
+            "createReminderSendRoute(properties: ReminderSendRouteOptions): (request: Request) => Promise<Response>"
+          ],
+          "summary": "The route handler of the hourly reminder run (`GET /api/reminder/send`): only the scheduler holding the secret runs\nit (`Authorization: Bearer <secret>`, compared in constant time; refused with 401 and `{ \"refused\":\n\"authorization\" }` otherwise, and always while no secret is set), and it answers `{ \"result\": <summary> }`.",
+          "examples": [
+            "// src/app/api/reminder/send/route.ts\nexport const GET = createReminderSendRoute({ secret: () => process.env.CRON_SECRET, send: () => sendDueReminders(database, options()) });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ReminderSendRouteOptions",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/reminder-send-route/type",
+          "signatures": ["interface ReminderSendRouteOptions"],
+          "summary": "What the scheduled route needs.",
+          "examples": [],
+          "members": [
+            {
+              "name": "secret",
+              "type": "() => string | undefined",
+              "optional": false,
+              "summary": "The scheduler's secret (Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`), read at each request.",
+              "default": ""
+            },
+            {
+              "name": "send",
+              "type": "() => Promise<ReminderSendSummary>",
+              "optional": false,
+              "summary": "One run of the engine: `sendDueReminders` with the application's rules, clock and quiet time.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "test-reminder-database",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createTestReminderDatabase",
+          "kind": "function",
+          "import": "@sharadox/reminder-web-library/test-reminder-database",
+          "signatures": ["createTestReminderDatabase(): Promise<TestReminderDatabase>"],
+          "summary": "A Postgres in memory (PGlite) with the reminders' tables migrated into `platform`, the connection looking there first,\nand a stand-in for the account system's `account.application_account` (an id): for this library's tests, and for\nany application's tests of reminders without the account system. Needs `@electric-sql/pglite`.",
+          "examples": [
+            "const memory = await createTestReminderDatabase();\nawait planReminder(memory.database, { identifier: \"payment-reminder\", subjectId, dueAt });\nawait memory.close();"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TestReminderDatabase",
+          "kind": "interface",
+          "import": "@sharadox/reminder-web-library/test-reminder-database/type",
+          "signatures": ["interface TestReminderDatabase extends MemoryDatabase<ReminderDatabase>"],
+          "summary": "A migrated reminders' database in memory, with a stand-in for the account system's actor table.",
+          "examples": [],
+          "members": [
+            {
+              "name": "createActor",
+              "type": "() => Promise<string>",
+              "optional": false,
+              "summary": "Adds a row to the stand-in `account.application_account` (whoever acts, for the audit columns), returning its id.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    }
+  ]
+}
